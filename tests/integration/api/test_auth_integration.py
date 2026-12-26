@@ -1,6 +1,7 @@
 """
 Integration tests for authentication APIs.
 """
+from datetime import datetime, timedelta, timezone
 from unittest.mock import MagicMock
 
 import pytest
@@ -190,6 +191,64 @@ class TestAuthApi:
         await session.refresh(user)
         result = await session.execute(select(User).where(User.id == user.id))
         assert result.scalar_one().is_active is True
+
+    @pytest.mark.asyncio
+    async def test_verify_email_api_rejects_expired_token(self, session):
+        service = _auth_service()
+        _user, raw_token = await service.signup(
+            SignupRequest(
+                first_name="John",
+                last_name="Doe",
+                email="john@example.com",
+                password="Password123!",
+                confirm_password="Password123!",
+            ),
+            session,
+        )
+        token_result = await session.execute(select(AuthToken))
+        auth_token = token_result.scalar_one()
+        auth_token.expires_at = datetime.now(timezone.utc) - timedelta(hours=1)
+        session.add(auth_token)
+        await session.commit()
+
+        async with AsyncClient(
+            transport=ASGITransport(app=app),
+            base_url="http://test",
+        ) as client:
+            response = await client.post(
+                "api/v1/auth/verify-email",
+                json={"token": raw_token},
+            )
+
+        assert response.status_code == 400
+        assert "expired" in response.json()["detail"].lower()
+
+    @pytest.mark.asyncio
+    async def test_verify_email_api_rejects_already_used_token(self, session):
+        service = _auth_service()
+        _user, raw_token = await service.signup(
+            SignupRequest(
+                first_name="John",
+                last_name="Doe",
+                email="john@example.com",
+                password="Password123!",
+                confirm_password="Password123!",
+            ),
+            session,
+        )
+        await service.verify_email(raw_token, session)
+
+        async with AsyncClient(
+            transport=ASGITransport(app=app),
+            base_url="http://test",
+        ) as client:
+            response = await client.post(
+                "api/v1/auth/verify-email",
+                json={"token": raw_token},
+            )
+
+        assert response.status_code == 400
+        assert "already been used" in response.json()["detail"].lower()
 
     @pytest.mark.asyncio
     async def test_login_api_returns_tokens(self, session):

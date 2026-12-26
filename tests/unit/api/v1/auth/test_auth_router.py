@@ -27,6 +27,7 @@ from core.exceptions import (
     InactiveUserError,
     InvalidCredentialsError,
     InvalidTokenError,
+    TokenExpiredError,
     WrongPasswordError,
 )
 from core.rate_limit import limiter
@@ -95,7 +96,7 @@ class TestAuthRouter:
         auth_service.signup = AsyncMock(return_value=(user, "verify-token"))
 
         with patch("api.v1.auth.router.settings") as mock_settings:
-            mock_settings.FRONTEND_URL = "http://localhost:3000"
+            mock_settings.FRONTEND_URL = "http://localhost:4200"
             result = await user_signup(
                 request=request,
                 data=data,
@@ -188,6 +189,20 @@ class TestAuthRouter:
         assert exc_info.value.status_code == 400
 
     @pytest.mark.asyncio
+    async def test_verify_email_expired_token(self):
+        auth_service = MagicMock()
+        auth_service.verify_email = AsyncMock(side_effect=TokenExpiredError())
+        with pytest.raises(HTTPException) as exc_info:
+            await verify_email(
+                request=_make_request("/api/v1/auth/verify-email"),
+                data=VerifyEmailRequest(token="expired"),
+                session=MagicMock(),
+                auth_service=auth_service,
+            )
+        assert exc_info.value.status_code == 400
+        assert "expired" in str(exc_info.value.detail).lower()
+
+    @pytest.mark.asyncio
     async def test_login_success(self):
         auth_service = MagicMock()
         auth_service.login = AsyncMock(
@@ -258,7 +273,7 @@ class TestAuthRouter:
         email_service = MagicMock()
 
         with patch("api.v1.auth.router.settings") as mock_settings:
-            mock_settings.FRONTEND_URL = "http://localhost:3000"
+            mock_settings.FRONTEND_URL = "http://localhost:4200"
             result = await forget_password(
                 request=_make_request("/api/v1/auth/forget-password"),
                 data=ForgetPasswordRequest(email="john@example.com"),

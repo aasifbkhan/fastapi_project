@@ -72,7 +72,7 @@ Docker is optional. The included application container does not start PostgreSQL
    REFRESH_TOKEN_EXPIRE_DAYS=7
    EMAIL_VERIFICATION_TOKEN_EXPIRE_HOURS=24
    PASSWORD_RESET_TOKEN_EXPIRE_HOURS=1
-   FRONTEND_URL=http://localhost:3000
+   FRONTEND_URL=http://localhost:4200
    ```
 
    The application reads `.env` by default. To use a different file, set `ENV_FILE` to its path before running a command.
